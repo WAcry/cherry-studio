@@ -227,17 +227,13 @@ artifactBuildCompleted: scripts/packaging/artifact-build-completed.js
 releaseInfo:
   releaseNotes: |
     <!--LANG:en-->
-    Cherry Studio 2.2.7-fireworks.1
+    Cherry Studio 2.2.7-fireworks.2
 
-    - [Fireworks] Kimi K3 and Kimi K3.1 Pro offer low, high and max reasoning effort. Follow-up messages include the model's visible reasoning from earlier turns in the same chat.
-    - [Chat] Edit individual reasoning blocks in an assistant reply. Saved edits are included the next time you send a message to the same Fireworks Kimi model.
-    - [Settings] New profiles start with telemetry and automatic updates turned off. Existing profiles keep their saved preferences.
+    - [Chat] Fixed the message input collapsing when the sidebar is hidden after switching conversations.
 
     <!--LANG:zh-CN-->
-    Cherry Studio 2.2.7-fireworks.1
+    Cherry Studio 2.2.7-fireworks.2
 
-    - [Fireworks] Kimi K3 和 Kimi K3.1 Pro 可选择 low、high 和 max 三档思考强度。同一对话中，后续请求会附带模型此前返回的可见思考内容。
-    - [对话] 可以单独编辑一条回复中的各段思考文字。保存后，再给同一个 Fireworks Kimi 模型发消息时，会带上编辑后的内容。
-    - [设置] 新配置默认关闭遥测和自动更新。已有配置保留原来的设置。
+    - [对话] 修复切换对话后隐藏侧栏会导致消息输入框收缩至不可见的问题。
 
     <!--LANG:END-->
