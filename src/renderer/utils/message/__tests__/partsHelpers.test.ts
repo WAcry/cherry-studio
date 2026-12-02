@@ -8,6 +8,7 @@ const parts = (...items: Array<Record<string, unknown>>) => items as CherryMessa
 
 describe('canEditAssistantMessageParts', () => {
   it.each([
+    { messageParts: parts({ type: 'reasoning', text: 'reasoning only' }) },
     {
       messageParts: parts(
         { type: 'reasoning', text: 'reasoning' },
@@ -163,12 +164,12 @@ describe('canEditAssistantMessageParts', () => {
         { type: 'text', text: 'second paragraph' }
       )
     }
-  ])('is editable when the message has text', ({ messageParts }) => {
+  ])('is editable when the message has answer or reasoning text', ({ messageParts }) => {
     expect(canEditAssistantMessageParts(messageParts)).toBe(true)
   })
 
   it.each([
-    { messageParts: parts({ type: 'reasoning', text: 'reasoning only' }) },
+    { messageParts: parts({ type: 'reasoning', text: '  ' }) },
     {
       messageParts: parts({ type: 'dynamic-tool', toolCallId: 'tool-1', toolName: 'read', state: 'output-available' })
     },

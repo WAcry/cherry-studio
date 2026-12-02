@@ -145,7 +145,7 @@ export function replaceEditedMessageParts(
   editedParts: CherryMessagePart[]
 ): CherryMessagePart[] {
   const span = getEditableTextSpan(originalParts)
-  if (!span) return editedParts
+  if (!span) return [...originalParts, ...editedParts]
 
   const isKept = (part: CherryMessagePart) =>
     part.type !== 'file' && part.type !== 'data-translation' && !isDroppedOnEdit(part)

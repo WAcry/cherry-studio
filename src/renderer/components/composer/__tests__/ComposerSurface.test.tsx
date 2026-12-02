@@ -1336,15 +1336,18 @@ describe('ComposerSurface', () => {
           editingState={{
             messageId: 'message-1',
             onCancel: vi.fn(),
-            reasoning: {
-              value: 'old thinking',
-              label: 'thinking',
-              actionLabel: 'edit thinking',
-              title: 'edit thinking',
-              placeholder: 'thinking',
-              hint: 'hint',
-              onChange
-            }
+            reasoning: [
+              {
+                partIndex: 0,
+                value: 'old thinking',
+                label: 'thinking',
+                actionLabel: 'edit thinking',
+                title: 'edit thinking',
+                placeholder: 'thinking',
+                hint: 'hint',
+                onChange
+              }
+            ]
           }}
         />
       </div>

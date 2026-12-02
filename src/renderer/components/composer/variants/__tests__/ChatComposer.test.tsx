@@ -2911,7 +2911,7 @@ describe('ChatComposer', () => {
     )
 
     act(() => {
-      ;(mocks.surfaceProps as any)?.editingState?.reasoning?.onChange(editedReasoning)
+      mocks.surfaceProps?.editingState?.reasoning?.[0].onChange(editedReasoning)
     })
 
     await act(async () => {
@@ -2950,10 +2950,8 @@ describe('ChatComposer', () => {
       </MessageEditingProvider>
     )
 
-    await waitFor(() => expect((mocks.surfaceProps as any)?.editingState?.reasoning).toBeDefined())
-
     act(() => {
-      ;(mocks.surfaceProps as any)?.editingState?.reasoning?.onChange('corrected thought')
+      mocks.surfaceProps?.editingState?.reasoning?.[0].onChange('corrected thought')
     })
 
     await act(async () => {
@@ -2967,6 +2965,50 @@ describe('ChatComposer', () => {
     expect(savedParts.find((part) => part.type === 'reasoning')?.providerMetadata?.cherry).toMatchObject({
       editedReasoningReplay: 'think'
     })
+  })
+
+  it.each([
+    {
+      answer: [
+        { type: 'text', text: 'original answer', providerMetadata: { openai: { itemId: 'msg_original' } } },
+        { type: 'data-translation', data: { content: '原回答', targetLanguage: 'zh-cn' } }
+      ]
+    },
+    { answer: [] }
+  ])('edits one of several thinking sections and preserves the rest of the reply %#', async ({ answer }) => {
+    mocks.realSurface = (await vi.importActual<typeof ComposerSurfaceModule>('../../ComposerSurface')).default
+    const editMessage = vi.fn().mockResolvedValue(undefined)
+    mocks.chatWrite = { pause: vi.fn(), editMessage }
+    const message = { id: 'fireworks-reply', role: 'assistant', topicId: topic.id, status: 'success' }
+    const parts = [
+      { type: 'reasoning', text: 'first thought', state: 'done' },
+      { type: 'step-start' },
+      { type: 'reasoning', text: 'second thought', state: 'done', providerMetadata: { cherry: { thinkingMs: 34 } } },
+      ...answer
+    ]
+    render(
+      <QuickPanelProvider>
+        <MessageEditingProvider>
+          <StartEditingOnMount message={message} parts={parts} />
+          <ChatComposer topic={topic} onSend={vi.fn()} />
+        </MessageEditingProvider>
+      </QuickPanelProvider>
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'chat.input.editing_part.reasoning 2' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'chat.input.editing_part.reasoning 2' }), {
+      target: { value: 'updated thought' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(() =>
+      expect(editMessage).toHaveBeenCalledWith(message.id, [
+        parts[0],
+        parts[1],
+        { ...parts[2], text: 'updated thought' },
+        ...answer
+      ])
+    )
   })
 
   it('restores file and quote tokens with attached files from the topic draft cache', async () => {

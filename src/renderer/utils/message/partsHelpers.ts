@@ -71,7 +71,11 @@ export function hasTranslationParts(parts: CherryMessagePart[]): boolean {
  * a save, and stays non-editable.
  */
 export function canEditAssistantMessageParts(parts: CherryMessagePart[]): boolean {
-  if (!hasTextParts(parts)) return false
+  if (!hasTextParts(parts)) {
+    return (
+      parts.some((part) => part.type === 'reasoning' && part.text.trim()) && !parts.some((part) => part.type === 'file')
+    )
+  }
 
   // Translations are derived and dropped by the same save, so they never displace a file.
   const kept = parts.filter((part) => part.type !== 'data-translation')

@@ -197,6 +197,7 @@ export interface ComposerSurfaceActions {
 }
 
 export interface ComposerSurfaceEditingReasoning {
+  partIndex: number
   value: string
   /** Visible section label, e.g. "Thinking". */
   label: string
@@ -220,8 +221,8 @@ export interface ComposerSurfaceEditingState {
   onLocate?: () => void
   /** Save the edit in place, without resending. Omitted when the send button already saves. */
   onSave?: (draft: ComposerSerializedDraft) => void | Promise<void>
-  /** Editable reasoning above the main text, when the edited message has unsigned reasoning. */
-  reasoning?: ComposerSurfaceEditingReasoning
+  /** Editable reasoning parts in message order. */
+  reasoning?: ComposerSurfaceEditingReasoning[]
 }
 
 function EditingReasoningSection({ reasoning }: { reasoning: ComposerSurfaceEditingReasoning }) {
@@ -2702,7 +2703,16 @@ export default function ComposerSurfaceRuntime({
         </>
       ) : null}
       {editingModeHeader}
-      {editingState?.reasoning ? <EditingReasoningSection reasoning={editingState.reasoning} /> : null}
+      {editingState?.reasoning?.length ? (
+        <div className="max-h-[35dvh] overflow-y-auto">
+          {editingState.reasoning.map((reasoning) => (
+            <EditingReasoningSection
+              key={`${editingState.highlightKey}:${reasoning.partIndex}`}
+              reasoning={reasoning}
+            />
+          ))}
+        </div>
+      ) : null}
       {topContent}
       <div
         data-composer-compact-row={isCompact ? '' : undefined}

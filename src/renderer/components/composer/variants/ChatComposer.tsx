@@ -1,3 +1,4 @@
+import { isEqual } from 'es-toolkit/compat'
 import { Eraser, ScanLine } from 'lucide-react'
 import mime from 'mime'
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -57,7 +58,7 @@ import { getImageBlobFromSource } from '@renderer/utils/image'
 import { resolveSendShortcut } from '@renderer/utils/input'
 import type { ComposerAttachment } from '@renderer/utils/message/composerAttachment'
 import { createComposerFileTokenSourceId } from '@renderer/utils/message/composerFileTokenSource'
-import { canEditAssistantMessageParts } from '@renderer/utils/message/partsHelpers'
+import { canEditAssistantMessageParts, hasTextParts } from '@renderer/utils/message/partsHelpers'
 import { isOpenAIWebSearchModel, resolveReasoningEffortForModel } from '@renderer/utils/model'
 import type { ComposerChatTarget, ComposerQueuedMessagePayload } from '@shared/ai/transport'
 import { isManagedCherryCloudModel } from '@shared/data/presets/cherryai'
@@ -456,24 +457,22 @@ const ChatComposerInner = ({
   const { editingMessage, cancelEditing, stopEditing } = useMessageEditing()
   const editingMessageForCurrentTopic = topicId && editingMessage?.message.topicId === topicId ? editingMessage : null
   const staleEditingMessage = editingMessage && !editingMessageForCurrentTopic
-  // Assistant edits expose the reasoning above the main text. Signed reasoning
-  // is saved with a replay marker so the main-process pipeline can send the
-  // corrected text as a plain `<think>` block. A message with several reasoning
-  // parts keeps the plain anchor behaviour.
   const editingReasoning = useMemo(() => {
     const snapshot = editingMessageForCurrentTopic
-    if (!snapshot || snapshot.message.role !== 'assistant') return undefined
-    const reasoningIndexes = snapshot.parts.flatMap((part, index) => (part.type === 'reasoning' ? [index] : []))
-    if (reasoningIndexes.length !== 1) return undefined
-    const index = reasoningIndexes[0]
-    const part = snapshot.parts[index]
-    if (part.type !== 'reasoning') return undefined
-    return { index, text: part.text ?? '' }
+    if (!snapshot || snapshot.message.role !== 'assistant') return []
+    return snapshot.parts.flatMap((part, index) => (part.type === 'reasoning' ? [{ index, text: part.text }] : []))
   }, [editingMessageForCurrentTopic])
-  const [reasoningDraft, setReasoningDraft] = useState('')
-  useEffect(() => {
-    setReasoningDraft(editingReasoning?.text ?? '')
-  }, [editingMessageForCurrentTopic?.editingSessionId, editingReasoning?.index, editingReasoning?.text])
+  const [reasoningDrafts, setReasoningDrafts] = useState<Record<number, string>>({})
+  const changedReasoning = useMemo(
+    () =>
+      editingReasoning.filter(
+        ({ index, text }) => reasoningDrafts[index] !== undefined && reasoningDrafts[index] !== text
+      ),
+    [editingReasoning, reasoningDrafts]
+  )
+  const editingOnlyReasoning =
+    changedReasoning.length > 0 && editingMessageForCurrentTopic && !hasTextParts(editingMessageForCurrentTopic.parts)
+  const originalEditDraftRef = useRef<ComposerSerializedDraft | null>(null)
   const { isPending } = useTopicStreamStatus(streamScopeKey)
   const [sendingScopeKeys, setSendingScopeKeys] = useState<string[]>([])
   const [directSendingScopeKeys, setDirectSendingScopeKeys] = useState<string[]>([])
@@ -1143,7 +1142,11 @@ const ChatComposerInner = ({
       if (file) originalFilePartsByTokenId.set(chatComposerTokenId.file(file), part)
     })
     editingOriginalFilePartsByTokenIdRef.current = originalFilePartsByTokenId
-    actionsRef.current.replaceDraft({ text: editableDraft.text, tokens: editableDraft.draftTokens })
+    const answerDraft = { text: editableDraft.text, tokens: editableDraft.draftTokens }
+    originalEditDraftRef.current = actionsRef.current.replaceDraft(answerDraft)
+      ? actionsRef.current.getDraft()
+      : answerDraft
+    setReasoningDrafts({})
     setText(editableDraft.text)
     setDraftTokens(editableDraft.draftTokens)
     setFiles(editableDraft.files)
@@ -1153,6 +1156,7 @@ const ChatComposerInner = ({
   useLayoutEffect(() => {
     if (!editingMessageForCurrentTopic) {
       restoredEditingSessionIdRef.current = null
+      originalEditDraftRef.current = null
       editingOriginalFilePartsByTokenIdRef.current = new Map()
       return
     }
@@ -1781,24 +1785,27 @@ const ChatComposerInner = ({
       editSaveInFlightSessionIdRef.current = editingSessionId
       setSavingEditingSessionId(editingSessionId)
       try {
-        const edited = await buildEditedMessageParts(draft)
-        if (!edited) return
-
-        // Compare and persist the raw text: trimming would rewrite Markdown
-        // indentation (code blocks, lists). Trimming only guards emptiness.
-        const reasoningValue = reasoningDraft
-        const reasoningChanged = !!editingReasoning && reasoningValue !== editingReasoning.text
-        if (isAssistantReply && reasoningChanged && !reasoningValue.trim()) {
+        if (changedReasoning.some(({ index }) => !reasoningDrafts[index].trim())) {
           toast.error(t('message.reasoning.empty'))
           return
         }
-        const baseParts =
-          reasoningChanged && editingReasoning
-            ? replaceReasoningPartText(editingMessageForCurrentTopic.parts, editingReasoning.index, reasoningValue)
-            : editingMessageForCurrentTopic.parts
-        const savedParts = isAssistantReply
-          ? replaceEditedMessageParts(baseParts, editingMessageForCurrentTopic.message.id, edited.draft, edited.parts)
-          : edited.parts
+        let savedParts = changedReasoning.reduce(
+          (parts, { index }) => replaceReasoningPartText(parts, index, reasoningDrafts[index]),
+          editingMessageForCurrentTopic.parts
+        )
+        // A reasoning-only correction keeps the original answer, citations, translations and tool steps verbatim.
+        if (!changedReasoning.length || !isEqual(draft, originalEditDraftRef.current)) {
+          const edited = await buildEditedMessageParts(draft)
+          if (!edited) return
+          savedParts = isAssistantReply
+            ? replaceEditedMessageParts(
+                savedParts,
+                editingMessageForCurrentTopic.message.id,
+                edited.draft,
+                edited.parts
+              )
+            : edited.parts
+        }
         if (isAssistantReply || !resend) {
           await chatWrite.editMessage(editingMessageForCurrentTopic.message.id, savedParts)
         } else {
@@ -1821,7 +1828,7 @@ const ChatComposerInner = ({
               }
           await chatWrite.forkAndResend(editingMessageForCurrentTopic.message.id, savedParts, editedTurnOptions)
         }
-        if (reasoningChanged) toast.success(t('message.reasoning.saved'))
+        if (changedReasoning.length) toast.success(t('message.reasoning.saved'))
         if (editingMessageForCurrentTopicRef.current?.editingSessionId === editingSessionId) {
           restoreSavedDraft()
           stopEditing()
@@ -1844,10 +1851,10 @@ const ChatComposerInner = ({
       chatWrite,
       editingMessageForCurrentTopic,
       editingMessageForCurrentTopicRef,
-      editingReasoning,
+      changedReasoning,
       fastMode,
       isMentionedModelSelectorLocked,
-      reasoningDraft,
+      reasoningDrafts,
       reasoningEffort,
       serviceTier,
       restoreSavedDraft,
@@ -2117,7 +2124,7 @@ const ChatComposerInner = ({
           placeholder={searching ? t('chat.input.translating') : placeholderText}
           sendMessageShortcut={sendMessageShortcut}
           sendDisabled={
-            (text.trim().length === 0 && files.length === 0) ||
+            (text.trim().length === 0 && files.length === 0 && !editingOnlyReasoning) ||
             (loading && !canSteer) ||
             isSavingEdit ||
             isDirectSending ||
@@ -2141,21 +2148,24 @@ const ChatComposerInner = ({
             editingMessageForCurrentTopic
               ? {
                   messageId: editingMessageForCurrentTopic.message.id,
+                  sendLabel: editingMessageForCurrentTopic.message.role === 'assistant' ? t('common.save') : undefined,
                   highlightKey: editingMessageForCurrentTopic.editingSessionId,
                   onLocate: handleLocateEditingMessage,
                   onCancel: handleCancelEditing,
-                  reasoning: editingReasoning
-                    ? {
-                        value: reasoningDraft,
-                        onChange: setReasoningDraft,
-                        disabled: isSavingEdit,
-                        label: t('chat.input.editing_part.reasoning'),
-                        actionLabel: t('message.reasoning.edit'),
-                        title: t('message.reasoning.edit_title'),
-                        placeholder: t('message.reasoning.edit_placeholder'),
-                        hint: t('message.reasoning.edit_hint')
-                      }
-                    : undefined,
+                  reasoning: editingReasoning.map(({ index, text }, position) => ({
+                    partIndex: index,
+                    value: reasoningDrafts[index] ?? text,
+                    onChange: (value) => setReasoningDrafts((drafts) => ({ ...drafts, [index]: value })),
+                    disabled: isSavingEdit,
+                    label:
+                      editingReasoning.length === 1
+                        ? t('chat.input.editing_part.reasoning')
+                        : `${t('chat.input.editing_part.reasoning')} ${position + 1}`,
+                    actionLabel: t('message.reasoning.edit'),
+                    title: t('message.reasoning.edit_title'),
+                    placeholder: t('message.reasoning.edit_placeholder'),
+                    hint: t('message.reasoning.edit_hint')
+                  })),
                   // Assistant edits already save in place on send; only user edits need a save-only path.
                   onSave:
                     editingMessageForCurrentTopic.message.role === 'assistant' ? undefined : handleSaveEditedMessage
