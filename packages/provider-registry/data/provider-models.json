@@ -12334,6 +12334,7 @@
     },
     {
       "apiModelId": "accounts/fireworks/models/kimi-k3",
+      "endpointTypes": ["openai-chat-completions"],
       "modelId": "kimi-k3",
       "pricing": {
         "cacheRead": {
@@ -12347,6 +12348,26 @@
         "output": {
           "currency": "USD",
           "perMillionTokens": 15
+        }
+      },
+      "providerId": "fireworks"
+    },
+    {
+      "apiModelId": "accounts/fireworks/models/kimi-k3p1-pro",
+      "endpointTypes": ["openai-chat-completions"],
+      "modelId": "kimi-k3-1-pro",
+      "pricing": {
+        "cacheRead": {
+          "currency": "USD",
+          "perMillionTokens": 0.2
+        },
+        "input": {
+          "currency": "USD",
+          "perMillionTokens": 2
+        },
+        "output": {
+          "currency": "USD",
+          "perMillionTokens": 10
         }
       },
       "providerId": "fireworks"
@@ -46426,5 +46447,5 @@
       "providerId": "zhipu"
     }
   ],
-  "version": "6ccad83ba9155937"
+  "version": "ebea6d166029bccd"
 }

@@ -130,6 +130,13 @@ export function matchesPreset(provider: Pick<Provider, 'id' | 'presetProviderId'
   return provider.id === presetId || provider.presetProviderId === presetId
 }
 
+export function supportsFireworksKimiReasoningHistory(provider: Provider, model: Model): boolean {
+  return (
+    matchesPreset(provider, 'fireworks') &&
+    ['accounts/fireworks/models/kimi-k3', 'accounts/fireworks/models/kimi-k3p1-pro'].includes(getRawModelId(model))
+  )
+}
+
 /**
  * Canonical preset providers are seeded built-ins whose runtime ID equals the
  * linked preset ID. Preset-derived user providers remain user-manageable.

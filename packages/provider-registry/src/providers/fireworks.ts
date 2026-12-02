@@ -173,6 +173,9 @@ export default defineProvider({
     }
   ],
   modelTemplates: [
+    // Chat Completions accepts editable reasoning_content and the reasoning_history policy across user turns.
+    { modelId: 'kimi-k3', endpointTypes: ['openai-chat-completions'] },
+    { modelId: 'kimi-k3-1-pro', endpointTypes: ['openai-chat-completions'] },
     ...toggleModels.map((modelId) => override(modelId, toggleSupport)),
     ...effortModels.map(({ modelId, values }) => override(modelId, effortSupport(values))),
     ...adjustableModels.map(({ modelId, values }) => override(modelId, adjustableSupport(values)))

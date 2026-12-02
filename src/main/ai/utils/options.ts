@@ -13,6 +13,7 @@ import { ENDPOINT_TYPE, type EndpointType, type Model, type ServiceTierSelection
 import type { Provider } from '@shared/data/types/provider'
 import { type AiSdkParam, isAiSdkParam } from '@shared/types/aiSdk'
 import { isReasoningModel } from '@shared/utils/model'
+import { supportsFireworksKimiReasoningHistory } from '@shared/utils/provider'
 import { SystemProviderIds } from '@shared/utils/systemProviderId'
 
 import type { AppProviderId } from '../types'
@@ -173,6 +174,14 @@ export function buildCapabilityProviderOptions(
         reasoningOptions.options
       )
       break
+  }
+
+  // Fireworks can discard reasoning_content at each user turn unless preserved history is requested.
+  if (
+    context.endpointType === ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS &&
+    supportsFireworksKimiReasoningHistory(actualProvider, model)
+  ) {
+    providerSpecificOptions[providerOptionsKey].reasoning_history = 'preserved'
   }
 
   logger.debug('buildCapabilityProviderOptions', {

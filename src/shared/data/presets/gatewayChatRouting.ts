@@ -1,5 +1,6 @@
 import { ENDPOINT_TYPE, type EndpointType, type Model } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
+import { supportsFireworksKimiReasoningHistory } from '@shared/utils/provider'
 import { SystemProviderIds } from '@shared/utils/systemProviderId'
 
 export type AihubmixChatFamily = 'anthropic' | 'gemini' | 'openai-responses' | 'openai-chat' | 'compat'
@@ -107,6 +108,13 @@ const GATEWAY_MODEL_ROUTERS: Partial<Record<string, (modelId: string) => Gateway
 
 /** Resolve a gateway's per-model wire route from data available in both main and renderer. */
 export function resolveGatewayChatRoute(provider: Provider, model: Model): GatewayModelRoute | undefined {
+  // Cached catalogs and manually added models may omit the Chat Completions route needed for reasoning_history.
+  if (
+    provider.endpointConfigs?.[ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS] &&
+    supportsFireworksKimiReasoningHistory(provider, model)
+  ) {
+    return { endpointType: ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS, providerOptionsKey: provider.id }
+  }
   const router =
     GATEWAY_MODEL_ROUTERS[provider.id] ??
     (provider.presetProviderId ? GATEWAY_MODEL_ROUTERS[provider.presetProviderId] : undefined)

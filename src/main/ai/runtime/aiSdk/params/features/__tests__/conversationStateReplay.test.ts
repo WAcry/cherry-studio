@@ -6,13 +6,16 @@ import { createOllama } from 'ollama-ai-provider-v2'
 import { expect, it } from 'vitest'
 
 import type { AiRequestContext } from '@cherrystudio/ai-core'
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Exercise the composer's edit and the main-process serializer together.
+import { replaceReasoningPartText } from '@renderer/components/chat/messages/blocks/reasoningEditing'
 import type { CherryUIMessage } from '@shared/data/types/message'
 import { ENDPOINT_TYPE, type EndpointType } from '@shared/data/types/model'
 
-import { makeModel } from '../../../../../__tests__/fixtures'
+import { makeModel, makeProvider } from '../../../../../__tests__/fixtures'
 import { toModelMessages } from '../../../../../messages/messageRules'
 import { dropEmptyContentParts } from '../../../../../streamManager/persistence/PersistenceBackend'
 import { withReasoningTimingMetadata } from '../../../../../streamManager/withReasoningTimingMetadata'
+import { buildCapabilityProviderOptions } from '../../../../../utils/options'
 import type { RequestScope } from '../../scope'
 import { conversationStateReplayFeature } from '../conversationStateReplay'
 
@@ -193,6 +196,71 @@ it.each(['generate', 'deltas', 'snapshot', 'ciphertext-only'] as const)(
     }
   }
 )
+
+it.each(['kimi-k3', 'kimi-k3p1-pro'])('sends saved %s thinking across Fireworks user turns', async (slug) => {
+  const modelId = `accounts/fireworks/models/${slug}`
+  const endpointType = ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS
+  const provider = makeProvider({ id: 'my-fireworks', presetProviderId: 'fireworks' })
+  const providerOptions = buildCapabilityProviderOptions(
+    makeModel({ apiModelId: modelId }),
+    provider,
+    { enableReasoning: true, enableWebSearch: false, enableGenerateImage: false },
+    {
+      aiSdkProviderId: 'openai-compatible',
+      runtimeProviderId: 'openai-compatible',
+      providerOptionsKey: provider.id,
+      endpointType,
+      reasoning: { kind: 'omit', selection: 'default', emissions: [] }
+    }
+  )
+  const requests: unknown[] = []
+  const model = wrapLanguageModel({
+    model: createOpenAICompatible({
+      name: provider.id,
+      baseURL: origin,
+      fetch: async (_url, init) => {
+        requests.push(JSON.parse(String(init?.body)))
+        const chunks = [{ reasoning_content: 'lotus-' }, { reasoning_content: '73' }, { content: 'Ready' }].map(
+          (delta) => `data: ${JSON.stringify({ choices: [{ delta, finish_reason: null }] })}\n\n`
+        )
+        return new Response(
+          `${chunks.join('')}data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n`,
+          {
+            headers: { 'content-type': 'text/event-stream' }
+          }
+        )
+      }
+    })(modelId),
+    middleware: await middleware(endpointType, 'openai-compatible', modelId, origin)
+  })
+  let reply: CherryUIMessage | undefined
+  const first = streamText({ model, prompt: 'Pick a secret', providerOptions, maxRetries: 0 })
+  const stream = withReasoningTimingMetadata(first.toUIMessageStream())
+  for await (const message of readUIMessageStream<CherryUIMessage>({ stream })) reply = message
+  if (!reply) throw new Error('Expected a streamed reply')
+  const saved: CherryUIMessage = JSON.parse(JSON.stringify({ ...reply, parts: dropEmptyContentParts(reply.parts) }))
+  const reasoningIndex = saved.parts.findIndex((part) => part.type === 'reasoning')
+  const edited = { ...saved, parts: replaceReasoningPartText(saved.parts, reasoningIndex, 'orchid-91') }
+  for (const [previous, expected] of [
+    [saved, 'lotus-73'],
+    [edited, 'orchid-91']
+  ] as const) {
+    const messages = await toModelMessages([
+      { id: 'one', role: 'user', parts: [{ type: 'text', text: 'Pick a secret' }] },
+      previous,
+      { id: 'two', role: 'user', parts: [{ type: 'text', text: 'What was it?' }] }
+    ])
+    await streamText({ model, messages, providerOptions, maxRetries: 0 }).consumeStream()
+    expect(requests.at(-1)).toMatchObject({
+      reasoning_history: 'preserved',
+      messages: [
+        { role: 'user', content: 'Pick a secret' },
+        { role: 'assistant', content: 'Ready', reasoning_content: expected },
+        { role: 'user', content: 'What was it?' }
+      ]
+    })
+  }
+})
 
 it.each([ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS, ENDPOINT_TYPE.OLLAMA_CHAT])(
   'removes prior plaintext thinking after a route change on %s',
