@@ -19,6 +19,9 @@ describe('PreferenceSeeder', () => {
     for (const k of defaultKeys) {
       expect(seededKeys).toContain(k)
     }
+    for (const key of ['app.privacy.data_collection.enabled', 'app.dist.auto_update.enabled']) {
+      expect(rows.find((row) => row.scope === 'default' && row.key === key)?.value).toBe(false)
+    }
   })
 
   it('should only insert missing preferences when some exist', async () => {
