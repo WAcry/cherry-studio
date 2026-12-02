@@ -77,7 +77,12 @@ import { imageExts } from '@shared/utils/file'
 import { isGPT5SeriesReasoningModel, isVisionModel } from '@shared/utils/model'
 
 import { CherryCloudQuotaNotice } from '../CherryCloudQuotaNotice'
-import { createComposerUserMessageParts, trimComposerDraftBoundaryBlankLines } from '../composerDraft'
+import {
+  createComposerDraftContent,
+  createComposerUserMessageParts,
+  serializeComposerDocument,
+  trimComposerDraftBoundaryBlankLines
+} from '../composerDraft'
 import type { InputHistoryDirection } from '../inputHistoryNavigation'
 import { ProviderQuotaNotice } from '../ProviderQuotaNotice'
 import { QueuedFollowupsDock } from '../QueuedFollowupsDock'
@@ -1143,9 +1148,9 @@ const ChatComposerInner = ({
     })
     editingOriginalFilePartsByTokenIdRef.current = originalFilePartsByTokenId
     const answerDraft = { text: editableDraft.text, tokens: editableDraft.draftTokens }
-    originalEditDraftRef.current = actionsRef.current.replaceDraft(answerDraft)
-      ? actionsRef.current.getDraft()
-      : answerDraft
+    const answerDocument = createComposerDraftContent(answerDraft, { literalFencedCode: renderInputMessageAsMarkdown })
+    originalEditDraftRef.current = serializeComposerDocument(answerDocument)
+    actionsRef.current.replaceDraft(answerDraft)
     setReasoningDrafts({})
     setText(editableDraft.text)
     setDraftTokens(editableDraft.draftTokens)

@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { type ComponentType, type ReactNode, useEffect } from 'react'
 import type * as ReactI18nextModule from 'react-i18next'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import * as ui from '@cherrystudio/ui'
 import { cacheService } from '@data/CacheService'
@@ -741,6 +741,17 @@ const StartEditingButton = ({ message, parts }: { message: any; parts: any }) =>
 }
 
 const originalFetch = globalThis.fetch
+
+function mockEditorRangeGeometry() {
+  const createRange = document.createRange.bind(document)
+  const rangeSpy = vi.spyOn(document, 'createRange').mockImplementation(() => {
+    const range = createRange()
+    range.getBoundingClientRect = () => new DOMRect()
+    range.getClientRects = () => [] as unknown as DOMRectList
+    return range
+  })
+  onTestFinished(() => rangeSpy.mockRestore())
+}
 
 describe('ChatComposer', () => {
   beforeEach(() => {
@@ -2976,6 +2987,7 @@ describe('ChatComposer', () => {
     },
     { answer: [] }
   ])('edits one of several thinking sections and preserves the rest of the reply %#', async ({ answer }) => {
+    mockEditorRangeGeometry()
     mocks.realSurface = (await vi.importActual<typeof ComposerSurfaceModule>('../../ComposerSurface')).default
     const editMessage = vi.fn().mockResolvedValue(undefined)
     mocks.chatWrite = { pause: vi.fn(), editMessage }
@@ -4693,18 +4705,9 @@ describe('ChatComposer', () => {
     await waitFor(() => expect(mocks.surfaceProps?.editingState).toBeUndefined())
   })
 
-  it('rejects late dictation during an edit save and accepts explicit recovery after saving', async ({
-    onTestFinished
-  }) => {
+  it('rejects late dictation during an edit save and accepts explicit recovery after saving', async () => {
     const user = userEvent.setup()
-    const createRange = document.createRange.bind(document)
-    const rangeSpy = vi.spyOn(document, 'createRange').mockImplementation(() => {
-      const range = createRange()
-      range.getBoundingClientRect = () => new DOMRect()
-      range.getClientRects = () => [] as unknown as DOMRectList
-      return range
-    })
-    onTestFinished(() => rangeSpy.mockRestore())
+    mockEditorRangeGeometry()
     mocks.realSurface = (await vi.importActual<typeof ComposerSurfaceModule>('../../ComposerSurface')).default
     const save = createDeferred<void>()
     const editMessage = vi.fn(() => save.promise)
