@@ -1,25 +1,7 @@
+import { requiresTextReasoningReplay } from '@renderer/utils/message/partsHelpers'
 import type { CherryMessagePart } from '@shared/data/types/message'
 
-const CHERRY_METADATA_KEY = 'cherry'
-
 const THINK_REPLAY_MARKER = 'think'
-
-/**
- * Whether a reasoning part carries replay metadata from its provider (OpenAI
- * response item ids, Anthropic thought signatures, encrypted reasoning, ...).
- *
- * Such a part cannot be replayed as native reasoning once its text changes: the
- * signature only covers the original text, so serializers either reject it or
- * skip the part. Signed parts are therefore replayed as plain `<think>` text
- * (see `replaceReasoningPartText`); Cherry's own timing metadata does not count
- * as a signature.
- */
-export function hasSignedReasoningMetadata(part: CherryMessagePart): boolean {
-  if (part.type !== 'reasoning') return false
-  const providerMetadata = (part as { providerMetadata?: Record<string, unknown> }).providerMetadata
-  if (!providerMetadata) return false
-  return Object.keys(providerMetadata).some((key) => key !== CHERRY_METADATA_KEY)
-}
 
 /**
  * Replace the text of a single reasoning part in place, preserving the part's
@@ -51,7 +33,7 @@ export function replaceReasoningPartText(
     providerMetadata?: { cherry?: unknown }
   }
   const cherry = (providerMetadata?.cherry ?? {}) as Record<string, unknown>
-  const replayAsThink = hasSignedReasoningMetadata(target) || cherry.editedReasoningReplay === THINK_REPLAY_MARKER
+  const replayAsThink = requiresTextReasoningReplay(target)
   const nextCherry = replayAsThink ? { ...cherry, editedReasoningReplay: THINK_REPLAY_MARKER } : cherry
 
   return parts.map((part, index) => {

@@ -58,7 +58,11 @@ import { getImageBlobFromSource } from '@renderer/utils/image'
 import { resolveSendShortcut } from '@renderer/utils/input'
 import type { ComposerAttachment } from '@renderer/utils/message/composerAttachment'
 import { createComposerFileTokenSourceId } from '@renderer/utils/message/composerFileTokenSource'
-import { canEditAssistantMessageParts, hasTextParts } from '@renderer/utils/message/partsHelpers'
+import {
+  canEditAssistantMessageParts,
+  getEditableReasoningParts,
+  hasTextParts
+} from '@renderer/utils/message/partsHelpers'
 import { isOpenAIWebSearchModel, resolveReasoningEffortForModel } from '@renderer/utils/model'
 import type { ComposerChatTarget, ComposerQueuedMessagePayload } from '@shared/ai/transport'
 import { isManagedCherryCloudModel } from '@shared/data/presets/cherryai'
@@ -465,7 +469,7 @@ const ChatComposerInner = ({
   const editingReasoning = useMemo(() => {
     const snapshot = editingMessageForCurrentTopic
     if (!snapshot || snapshot.message.role !== 'assistant') return []
-    return snapshot.parts.flatMap((part, index) => (part.type === 'reasoning' ? [{ index, text: part.text }] : []))
+    return getEditableReasoningParts(snapshot.parts)
   }, [editingMessageForCurrentTopic])
   const [reasoningDrafts, setReasoningDrafts] = useState<Record<number, string>>({})
   const changedReasoning = useMemo(
@@ -1798,8 +1802,8 @@ const ChatComposerInner = ({
           (parts, { index }) => replaceReasoningPartText(parts, index, reasoningDrafts[index]),
           editingMessageForCurrentTopic.parts
         )
-        // A reasoning-only correction keeps the original answer, citations, translations and tool steps verbatim.
-        if (!changedReasoning.length || !isEqual(draft, originalEditDraftRef.current)) {
+        // Rebuilding an unchanged answer would discard its citations, translations and tool step boundaries.
+        if (!isAssistantReply || !isEqual(draft, originalEditDraftRef.current)) {
           const edited = await buildEditedMessageParts(draft)
           if (!edited) return
           savedParts = isAssistantReply

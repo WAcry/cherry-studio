@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import { requiresTextReasoningReplay } from '@renderer/utils/message/partsHelpers'
 import type { CherryMessagePart } from '@shared/data/types/message'
 
-import { hasSignedReasoningMetadata, replaceReasoningPartText } from '../reasoningEditing'
+import { replaceReasoningPartText } from '../reasoningEditing'
 
 const reasoningPart = (text: string, extra: Record<string, unknown> = {}): CherryMessagePart => ({
   type: 'reasoning',
@@ -94,31 +95,31 @@ describe('replaceReasoningPartText', () => {
   })
 })
 
-describe('hasSignedReasoningMetadata', () => {
+describe('requiresTextReasoningReplay', () => {
   it('treats plain reasoning and cherry timing as unsigned', () => {
-    expect(hasSignedReasoningMetadata(reasoningPart('plain thought'))).toBe(false)
+    expect(requiresTextReasoningReplay(reasoningPart('plain thought'))).toBe(false)
     expect(
-      hasSignedReasoningMetadata(reasoningPart('timed thought', { providerMetadata: { cherry: { thinkingMs: 5 } } }))
+      requiresTextReasoningReplay(reasoningPart('timed thought', { providerMetadata: { cherry: { thinkingMs: 5 } } }))
     ).toBe(false)
   })
 
   it('detects replay metadata from signing providers', () => {
     expect(
-      hasSignedReasoningMetadata(reasoningPart('signed thought', { providerMetadata: { openai: { itemId: 'rs_1' } } }))
+      requiresTextReasoningReplay(reasoningPart('signed thought', { providerMetadata: { openai: { itemId: 'rs_1' } } }))
     ).toBe(true)
     expect(
-      hasSignedReasoningMetadata(
+      requiresTextReasoningReplay(
         reasoningPart('signed thought', { providerMetadata: { anthropic: { signature: 'sig' } } })
       )
     ).toBe(true)
     expect(
-      hasSignedReasoningMetadata(
+      requiresTextReasoningReplay(
         reasoningPart('signed thought', { providerMetadata: { google: { thoughtSignature: 'sig' } } })
       )
     ).toBe(true)
   })
 
   it('ignores parts that are not reasoning', () => {
-    expect(hasSignedReasoningMetadata(textPart('answer'))).toBe(false)
+    expect(requiresTextReasoningReplay(textPart('answer'))).toBe(false)
   })
 })

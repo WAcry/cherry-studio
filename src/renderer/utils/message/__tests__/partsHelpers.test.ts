@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { CherryMessagePart } from '@shared/data/types/message'
 
-import { canEditAssistantMessageParts } from '../partsHelpers'
+import { canEditAssistantMessageParts, getEditableReasoningParts } from '../partsHelpers'
 
 const parts = (...items: Array<Record<string, unknown>>) => items as CherryMessagePart[]
 
@@ -170,6 +170,7 @@ describe('canEditAssistantMessageParts', () => {
 
   it.each([
     { messageParts: parts({ type: 'reasoning', text: '  ' }) },
+    { messageParts: parts({ type: 'reasoning', text: 'summary', providerMetadata: { openai: { itemId: 'rs_1' } } }) },
     {
       messageParts: parts({ type: 'dynamic-tool', toolCallId: 'tool-1', toolName: 'read', state: 'output-available' })
     },
@@ -201,4 +202,19 @@ describe('canEditAssistantMessageParts', () => {
   ])('is not editable when the message has no text or a file outside the run after it', ({ messageParts }) => {
     expect(canEditAssistantMessageParts(messageParts)).toBe(false)
   })
+})
+
+it('only offers plaintext blocks when several reasoning steps include signed or opaque replay data', () => {
+  const messageParts = parts(
+    { type: 'reasoning', text: 'provider summary', providerMetadata: { openai: { itemId: 'rs_1' } } },
+    { type: 'reasoning', text: 'visible thought', providerMetadata: { cherry: { thinkingMs: 18 } } },
+    {
+      type: 'reasoning',
+      text: 'previously edited signature',
+      providerMetadata: { cherry: { editedReasoningReplay: 'think' } }
+    },
+    { type: 'reasoning', text: '', providerMetadata: { anthropic: { redactedData: 'opaque' } } },
+    { type: 'text', text: 'answer' }
+  )
+  expect(getEditableReasoningParts(messageParts)).toEqual([{ index: 1, text: 'visible thought' }])
 })

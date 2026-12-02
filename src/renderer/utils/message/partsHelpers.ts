@@ -50,6 +50,23 @@ export function hasTextParts(parts: CherryMessagePart[]): boolean {
   return parts.some((p) => p.type === 'text' && p.text.trim().length > 0)
 }
 
+/** Provider replay data signs the original text. Previously edited signed parts retain Cherry's replay marker. */
+export function requiresTextReasoningReplay(part: CherryMessagePart): boolean {
+  if (part.type !== 'reasoning') return false
+  const metadata = part.providerMetadata
+  return (
+    !!metadata &&
+    (Object.keys(metadata).some((key) => key !== 'cherry') || metadata.cherry?.editedReasoningReplay === 'think')
+  )
+}
+
+export function getEditableReasoningParts(parts: CherryMessagePart[]) {
+  const reasoning = parts.flatMap((part, index) => (part.type === 'reasoning' ? [{ index, text: part.text }] : []))
+  // A single reasoning block alongside an answer already supports signed edits with text replay.
+  if (reasoning.length === 1 && hasTextParts(parts)) return reasoning
+  return reasoning.filter(({ index, text }) => text.trim() && !requiresTextReasoningReplay(parts[index]))
+}
+
 /**
  * Check if parts contain any translation data parts.
  * DataUIPart for translation has type: 'data-translation'.
@@ -72,9 +89,7 @@ export function hasTranslationParts(parts: CherryMessagePart[]): boolean {
  */
 export function canEditAssistantMessageParts(parts: CherryMessagePart[]): boolean {
   if (!hasTextParts(parts)) {
-    return (
-      parts.some((part) => part.type === 'reasoning' && part.text.trim()) && !parts.some((part) => part.type === 'file')
-    )
+    return !parts.some((part) => part.type === 'file') && getEditableReasoningParts(parts).length > 0
   }
 
   // Translations are derived and dropped by the same save, so they never displace a file.

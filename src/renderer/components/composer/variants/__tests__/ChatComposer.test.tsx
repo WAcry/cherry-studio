@@ -2979,19 +2979,21 @@ describe('ChatComposer', () => {
   })
 
   it.each([
-    {
-      answer: [
-        { type: 'text', text: 'original answer', providerMetadata: { openai: { itemId: 'msg_original' } } },
-        { type: 'data-translation', data: { content: '原回答', targetLanguage: 'zh-cn' } }
-      ]
-    },
-    { answer: [] }
-  ])('edits one of several thinking sections and preserves the rest of the reply %#', async ({ answer }) => {
+    { scenario: 'a thinking edit', withAnswer: true, revert: false },
+    { scenario: 'a thinking-only reply', withAnswer: false, revert: false },
+    { scenario: 'a reverted thinking edit', withAnswer: true, revert: true }
+  ])('preserves all other parts when saving $scenario', async ({ withAnswer, revert }) => {
     mockEditorRangeGeometry()
     mocks.realSurface = (await vi.importActual<typeof ComposerSurfaceModule>('../../ComposerSurface')).default
     const editMessage = vi.fn().mockResolvedValue(undefined)
     mocks.chatWrite = { pause: vi.fn(), editMessage }
     const message = { id: 'fireworks-reply', role: 'assistant', topicId: topic.id, status: 'success' }
+    const answer = withAnswer
+      ? [
+          { type: 'text', text: 'original answer', providerMetadata: { openai: { itemId: 'msg_original' } } },
+          { type: 'data-translation', data: { content: '原回答', targetLanguage: 'zh-cn' } }
+        ]
+      : []
     const parts = [
       { type: 'reasoning', text: 'first thought', state: 'done' },
       { type: 'step-start' },
@@ -3008,16 +3010,16 @@ describe('ChatComposer', () => {
     )
 
     fireEvent.click(await screen.findByRole('button', { name: 'chat.input.editing_part.reasoning 2' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'chat.input.editing_part.reasoning 2' }), {
-      target: { value: 'updated thought' }
-    })
+    const textbox = screen.getByRole('textbox', { name: 'chat.input.editing_part.reasoning 2' })
+    fireEvent.change(textbox, { target: { value: 'updated thought' } })
+    if (revert) fireEvent.change(textbox, { target: { value: 'second thought' } })
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
 
     await waitFor(() =>
       expect(editMessage).toHaveBeenCalledWith(message.id, [
         parts[0],
         parts[1],
-        { ...parts[2], text: 'updated thought' },
+        { ...parts[2], text: revert ? 'second thought' : 'updated thought' },
         ...answer
       ])
     )
